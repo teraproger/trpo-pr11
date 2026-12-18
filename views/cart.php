@@ -13,8 +13,8 @@
     <tbody>
         <?php foreach ($items as $item): ?>
             <tr>
-                <td><?= htmlspecialchars($item->getProduct()->getName(), ENT_QUOTES, 'UTF-8') ?></td>
-                <td><?= htmlspecialchars($item->getProduct()->getFormattedPrice(), ENT_QUOTES, 'UTF-8') ?></td>
+                <td><?= e($item->getProduct()->getName()) ?></td>
+                <td><?= e($item->getProduct()->getFormattedPrice()) ?></td>
                 <td>
                     <form method="post" action="/cart/update">
                         <input type="hidden" name="product_id" value="<?= $item->getProduct()->getId() ?>">
@@ -22,7 +22,7 @@
                         <button type="submit">Изменить</button>
                     </form>
                 </td>
-                <td><?= htmlspecialchars($item->getFormattedTotal(), ENT_QUOTES, 'UTF-8') ?></td>
+                <td><?= e($item->getFormattedTotal()) ?></td>
                 <td>
                     <form method="post" action="/cart/remove">
                         <input type="hidden" name="product_id" value="<?= $item->getProduct()->getId() ?>">
@@ -34,6 +34,6 @@
     </tbody>
 </table>
 
-<p class="total">Итого: <strong><?= htmlspecialchars($total, ENT_QUOTES, 'UTF-8') ?></strong></p>
+<p class="total">Итого: <strong><?= e($total) ?></strong></p>
 <p><a class="button" href="/checkout">Оформить заказ</a></p>
 <p><a href="/catalog">← Продолжить покупки</a></p>

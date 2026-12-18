@@ -1,7 +1,7 @@
 <article class="product">
-    <h1><?= htmlspecialchars($product->getName(), ENT_QUOTES, 'UTF-8') ?></h1>
-    <p>Категория: <?= htmlspecialchars($categoryName, ENT_QUOTES, 'UTF-8') ?></p>
-    <p class="price"><?= htmlspecialchars($product->getFormattedPrice(), ENT_QUOTES, 'UTF-8') ?></p>
+    <h1><?= e($product->getName()) ?></h1>
+    <p>Категория: <?= e($categoryName) ?></p>
+    <p class="price"><?= e($product->getFormattedPrice()) ?></p>
     <p>В наличии: <?= $product->getStock() ?> шт.</p>
     <form method="post" action="/cart/add">
         <input type="hidden" name="product_id" value="<?= $product->getId() ?>">
