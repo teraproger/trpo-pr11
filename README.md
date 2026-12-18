@@ -1,10 +1,10 @@
 # Практическая работа №11. PHP MVC интернет-магазин: рефакторинг и проверка архитектуры
 
-Каркас учебного интернет-магазина на PHP без фреймворков: единая точка входа, Router, контроллеры и представления.
+Учебный интернет-магазин на PHP без фреймворков: единая точка входа, Router, контроллеры, модели, репозитории, сервисы и представления. В этой версии выполнен рефакторинг, добавлены автоматические проверки маршрутов, безопасности и архитектуры.
 
 ## Технологии
 
-PHP 8+, HTML, CSS.
+PHP 8+ (без Composer и расширений, кроме стандартных), HTML, CSS.
 
 ## Запуск
 
@@ -12,77 +12,142 @@ PHP 8+, HTML, CSS.
 php -S localhost:8000 -t public
 ```
 
-Затем открыть http://localhost:8000/ в браузере.
+Затем открыть http://localhost:8000/ в браузере. Подробности ошибок на странице 500 показываются в локальном режиме; чтобы скрыть их, задайте переменную окружения `APP_DEBUG=0`.
+
+## Ход работы и история Git
+
+- Репозиторий работы 10 склонирован в `trpo-pr11-student`.
+- Перед рефакторингом создан резервный тег `before-refactor` (остальные точки: `work-08`, `work-09`, `work-10`).
+- Рефакторинг выполнен небольшими коммитами (`git log --oneline`), итоговая версия отмечена тегом `v1.0`.
+- Что изменено: сборка приложения вынесена в `src/bootstrap.php`; добавлены `Request` (весь доступ к `$_GET`/`$_POST` теперь только там) и функция `e()` для экранирования; добавлены обработка исключений и страница 500; добавлены скрипты проверок.
 
 ## Структура
 
-- `public/index.php` — единая точка входа: создаёт репозитории, View и Router
-- `src/autoload.php` — автозагрузка классов по namespace `App\...` (spl_autoload_register)
-- `src/Core/` — `Router` (маршруты из `data/routes.csv`, поддерживает `{id}`), `View` (render + общие данные), `Session` (обёртка над `$_SESSION`, flash)
+- `public/index.php` — единая точка входа: подключает `src/bootstrap.php` и вызывает `Router::dispatch`
+- `src/autoload.php` — автозагрузка по namespace `App\...` через `spl_autoload_register`
+- `src/bootstrap.php` — сборка приложения: session, репозитории, сервисы, фабрики контроллеров, Router
+- `src/helpers.php` — функция `e()` (экранирование HTML)
+- `src/Core/` — `Router`, `View`, `Request`, `Session`
 - `src/Controller/` — `HomeController`, `CatalogController`, `CartController`, `CheckoutController`, `ErrorController`
 - `src/Model/` — `Product`, `Category`, `CartItem`, `DeliveryMethod`, `Order`
+- `src/Repository/` — `ProductRepository`, `CategoryRepository`, `PageRepository`, `DeliveryRepository`, `OrderRepository`, `JsonReader`
 - `src/Service/` — `CartService`, `OrderService`
 - `src/Validator/` — `OrderValidator`
-- `src/Repository/` — `ProductRepository`, `CategoryRepository`, `PageRepository`, `DeliveryRepository`, `OrderRepository`, `JsonReader`
-- `views/` — `layout.php`, `home.php`, `about.php`, `catalog.php`, `product.php`, `product-not-found.php`, `cart.php`, `cart-empty.php`, `checkout.php`, `order-success.php`, `404.php`
-- `data/` — dataset: `routes.csv`, `pages.json`, `products.json`, `categories.json`
-- `tests/` — `catalog_cases.csv`, `check_catalog.php`, `check_cart.php`, `check_orders.php`, `data/` с `cart_scenarios.json`, `cart_products.json`, `order_cases.json`
+- `views/` — `layout.php`, `home.php`, `about.php`, `catalog.php`, `product.php`, `product-not-found.php`, `cart.php`, `cart-empty.php`, `checkout.php`, `order-success.php`, `404.php`, `500.php`
+- `data/` — `routes.csv`, `pages.json`, `products.json`, `categories.json`, `delivery_methods.json`, `orders_seed.json` (`orders.json` создаётся при первом заказе и не хранится в Git)
+- `tests/` — скрипты проверок и их данные в `tests/data/`
 
 ## Использование dataset
 
-- `routes.csv`, `pages.json`, логотип — как в работе 7.
-- `products.json` — `ProductRepository` превращает строки в модели `Product`.
-- `categories.json` — `CategoryRepository` превращает строки в модели `Category`; связь по полю `category_id`.
-- `catalog_cases.csv` — сценарии для `tests/check_catalog.php`.
-- `delivery_methods.json` — `DeliveryRepository` строит из него варианты доставки в форме и считает цену доставки.
-- `orders_seed.json` — начальное содержимое хранилища заказов: `OrderRepository` берёт его, пока нет `data/orders.json`.
-- `order_cases.json` — сценарии для `tests/check_orders.php`.
-- `cart_scenarios.json` и `cart_products.json` (products.json из dataset работы 9) — сценарии и товары для `tests/check_cart.php`. Основной каталог остаётся на `data/products.json` из работы 8.
+- `routes.csv` — Router строит из него таблицу маршрутов. `pages.json` и логотип — главная, шапка, футер.
+- `products.json`, `categories.json` — `ProductRepository` и `CategoryRepository` превращают строки в модели.
+- `delivery_methods.json` — варианты доставки в форме и цена доставки.
+- `orders_seed.json` — начальное содержимое хранилища заказов.
+- `catalog_cases.csv`, `cart_scenarios.json`, `cart_products.json`, `order_cases.json` — сценарии проверок работ 8–10.
+- `architecture_checklist.csv`, `route_tests.csv`, `security_cases.json` — проверки этой работы (`tests/data/`).
 
 ## Маршруты
 
 | Маршрут                | Контроллер                 | Представление              | Статус |
 |------------------------|----------------------------|----------------------------|--------|
 | `/`                    | `HomeController::index`    | `home.php`                 | 200    |
-| `/catalog`             | `CatalogController::index` | `catalog.php`              | 200    |
-| `/catalog?category=1&sort=price` | `CatalogController::index` | `catalog.php`    | 200    |
-| `/product/{id}`        | `CatalogController::show`  | `product.php`              | 200    |
-| `/product/999`         | `CatalogController::show`  | `product-not-found.php`    | 404    |
 | `/about`               | `HomeController::about`    | `about.php`                | 200    |
-| `/cart`                | `CartController::show`     | `cart.php` или `cart-empty.php` | 200 |
-| `POST /cart/add`       | `CartController::add`      | redirect на `/cart`        | 302    |
-| `POST /cart/update`    | `CartController::update`   | redirect на `/cart`        | 302    |
-| `POST /cart/remove`    | `CartController::remove`   | redirect на `/cart`        | 302    |
+| `/catalog`, `?category=&sort=` | `CatalogController::index` | `catalog.php`      | 200    |
+| `/product/{id}`        | `CatalogController::show`  | `product.php` / `product-not-found.php` | 200 / 404 |
+| `/cart`                | `CartController::show`     | `cart.php` / `cart-empty.php` | 200 |
+| `POST /cart/add`, `/cart/update`, `/cart/remove` | `CartController` | redirect на `/cart` | 302 |
 | `/checkout`            | `CheckoutController::form` | `checkout.php` (пустая корзина — redirect на `/cart`) | 200 / 302 |
 | `POST /checkout`       | `CheckoutController::submit` | ошибки — `checkout.php`, успех — redirect на `/order/{id}` | 422 / 302 |
-| `/order/{id}`          | `CheckoutController::success` | `order-success.php` (чужой или несуществующий заказ — `404.php`) | 200 / 404 |
+| `/order/{id}`          | `CheckoutController::success` | `order-success.php` / `404.php` | 200 / 404 |
 | `/missing`, любой другой | `ErrorController::notFound` | `404.php`               | 404    |
+| неожиданное исключение | `ErrorController::serverError` | `500.php`            | 500    |
 
-Параметры каталога: `category` — id категории, `sort` — `name`, `price` или `price_desc`. Выбранный режим хранится в URL.
+Изменяющие состояние маршруты (`/cart/add`, `/cart/update`, `/cart/remove`, `POST /checkout`) принимают только POST: GET на них получает 404.
 
-## Схема MVC и путь запроса
+## Итоговая схема MVC
 
 ```
-Браузер -> public/index.php -> Router
-Router  -> CatalogController::index()
-CatalogController -> ProductRepository::search(category, sort)
-ProductRepository -> data/products.json -> массив Product
-CatalogController -> View::render('catalog', [items, ...])
-View    -> layout.php + catalog.php -> HTML в браузер
+Браузер
+   |
+public/index.php ── require ──> src/bootstrap.php ──> Router, Request
+   |                                  (autoload, session, репозитории, сервисы, фабрики)
+   v
+Router::dispatch(method, path)       (HTML не формирует; исключение -> ErrorController::serverError)
+   |  routes.csv
+   v
+Controller  <── Request (query / POST)
+   |   Home       : View, PageRepository
+   |   Catalog    : View, Request, ProductRepository, CategoryRepository
+   |   Cart       : View, Request, CartService, ProductRepository, Session
+   |   Checkout   : View, Request, Session, CartService, DeliveryRepository,
+   |                OrderValidator, OrderService, OrderRepository
+   |   Error      : View
+   v
+Service / Validator          CartService(ProductRepository, Session)
+   |                         OrderService(CartService, DeliveryRepository, OrderRepository)
+   |                         OrderValidator(DeliveryRepository)
+   v
+Repository  ── читает/пишет data/*.json ──> Model (Product, Category, CartItem, DeliveryMethod, Order)
+   |
+   v
+View::render(template, data) ──> views/<шаблон>.php внутри views/layout.php ──> HTML
 ```
 
-- Router выбирает контроллер и не формирует HTML.
-- Controller читает query string, обращается к репозиториям и выбирает представление.
-- Repository читает JSON и возвращает модели, не знает про HTML.
-- Model описывает сущность (`Product`, `Category`), форматирует цену.
-- View только выводит готовые данные.
+- **Router** выбирает контроллер по `routes.csv`, не формирует HTML.
+- **Controller** берёт данные из `Request`, вызывает сервисы и репозитории, выбирает представление.
+- **Service / Validator** — бизнес-операции (корзина, создание заказа, проверка формы).
+- **Repository** — доступ к данным (JSON), возвращает модели.
+- **Model** — сущности без доступа к HTTP и файлам.
+- **View** — только вывод готовых данных, все строки через `e()`.
+
+## Чек-лист архитектуры
+
+Пункты из `architecture_checklist.csv`. Статус каждого проверяет `php tests/check_architecture.php`.
+
+| Пункт                    | Где реализован |
+|--------------------------|----------------|
+| Single entry point       | единственный PHP-файл в `public/` — `public/index.php` |
+| Router without HTML      | `src/Core/Router.php`: только сопоставление и вызов контроллера, ни `echo`, ни разметки |
+| Controllers choose views | каждый контроллер в `src/Controller/` вызывает `View::render('<шаблон>', ...)` |
+| Models without HTTP globals | `$_GET`, `$_POST`, `$_SERVER` читает только `Core\Request`, `$_SESSION` — только `src/bootstrap.php` (передаётся в `Core\Session`); в `Model`, `Repository`, `Service`, `Validator` их нет |
+| Views without data access | в `views/` нет чтения файлов, JSON и репозиториев: шаблоны получают готовые данные |
+| Namespaces               | все классы в `src/` в namespace `App\...` (`Core`, `Controller`, `Model`, `Repository`, `Service`, `Validator`) |
+| Autoload                 | `src/autoload.php` (`spl_autoload_register`), без `require_once` в контроллерах и представлениях |
+| 404 handler              | `ErrorController::notFound`; Router вызывает его для неизвестного маршрута, метода, контроллера или действия |
+
+Дополнительно проверяется, что в конструкторах классов нет неиспользуемых зависимостей.
+
+## Безопасность
+
+- Все выводимые в HTML значения экранируются функцией `e()` (`htmlspecialchars` с `ENT_QUOTES` и UTF-8), в том числе введённые пользователем значения формы при повторном показе.
+- Состояние магазина меняется только POST-запросами, после них — redirect (302).
+- Количество проверяется как положительное целое, неизвестные id товаров, заказов и способов доставки отклоняются (404 или сообщение об ошибке).
+- Страница подтверждения заказа открывается только для последнего заказа текущей сессии и не показывает email и адрес.
+- Запись заказа не перезаписывает повреждённый файл.
+- В Git нет секретов и временных файлов: `.gitignore` исключает `.env`, `*.local`, `*.tmp`, `*.bak`, `data/orders.json`, настройки редакторов.
+
+## Проверки
+
+```
+php tests/lint.php                                   # PHP lint для всех .php файлов
+php tests/check_architecture.php                     # чек-лист архитектуры
+php tests/check_security.php                         # security_cases.json
+php tests/check_catalog.php                          # catalog_cases.csv
+php tests/check_cart.php                             # cart_scenarios.json
+php tests/check_orders.php                           # order_cases.json
+
+php -S localhost:8000 -t public                      # в другом терминале
+php tests/check_routes.php http://localhost:8000     # route_tests.csv (метод, статус)
+```
+
+Результат последнего запуска: lint — 46 файлов без ошибок; все остальные проверки завершаются со статусом `OK`. Ошибочные сценарии, проверенные вручную: неверный email и пустая форма заказа, неизвестный способ доставки, отрицательное количество, неизвестный товар, повреждённый `orders.json`.
 
 ## Корзина
 
 - **Что хранится в session:** только `cart` — массив `[id товара => количество]` и временное flash-сообщение. Названия и цены в session не дублируются, их берёт `ProductRepository`.
 - **Почему POST:** добавление, изменение и удаление меняют состояние. GET-запрос должен быть безопасным (его можно повторить, открыть заново или перейти по ссылке без последствий), поэтому изменения идут через POST. После операции выполняется redirect (302) на `/cart`, чтобы обновление страницы не повторяло действие.
 - **Где считается сумма:** в одном месте — `CartItem::getTotal()` (позиция) и `CartService::total()` (вся корзина). Представления только выводят готовые значения.
-- **Session** запускается один раз в `public/index.php`. Классы работают с ней через `Core\Session`, поэтому `$_SESSION` напрямую не используется.
+- **Session** запускается один раз в `src/bootstrap.php`. Классы работают с ней через `Core\Session`, поэтому `$_SESSION` напрямую не используется.
 - **Подход:** выбран `CartService` (сервис), а не модель: он работает с репозиторием и session, а `CartItem` — простая модель позиции.
 - **Счётчик в шапке и flash** передаются в layout через `View::share()` и вычисляются при отрисовке, поэтому обновляются после каждой операции. Flash удаляется при первом показе.
 - Количество проверяется как положительное целое (`ctype_digit` и значение больше 0), неизвестный товар отклоняется.
@@ -124,26 +189,16 @@ View    -> layout.php + catalog.php -> HTML в браузер
    |<------------------------------------------------------------------------------------------ HTML ----- |
 ```
 
-## Проверка сценариев заказа
+## Ограничения проекта
 
-```
-php tests/check_orders.php
-```
+Это учебная версия, она пока не является production-решением:
 
-Выполняет сценарии из `tests/data/order_cases.json` (пустая форма, неверный email, корректный заказ), а также проверяет неизвестный способ доставки, курьера без адреса, запись заказа и защиту от повреждённого файла.
-
-## Проверка сценариев корзины
-
-```
-php tests/check_cart.php
-```
-
-Читает `tests/data/cart_scenarios.json`, выполняет шаги `add`, `remove`, `set` и сверяет количество и сумму. Дополнительно проверяет нулевое и отрицательное количество и неизвестный товар.
-
-## Проверка сценариев каталога
-
-```
-php tests/check_catalog.php
-```
-
-Скрипт читает `tests/catalog_cases.csv` и для каждого сценария проверяет, что список не меньше `expected_min`, а для неизвестной категории пуст.
+- нет CSRF-токенов (механизм не разбирался на лекции): форма и POST-маршруты уязвимы для подделки запросов;
+- нет аутентификации и пользователей: заказ привязан только к session;
+- данные хранятся в JSON-файлах, а не в базе данных; одновременные заказы могут конфликтовать, хотя запись идёт через временный файл с блокировкой;
+- нет проверки остатков товара (`stock`) при добавлении в корзину и оформлении;
+- нет оплаты, писем с подтверждением и административной части;
+- Router простой: нет 405 (неверный метод даёт 404), нет middleware и кэширования маршрутов;
+- нет автоматических тестов фреймворка (PHPUnit), только скрипты проверок в `tests/`;
+- нет Composer и PSR-4: используется собственная автозагрузка;
+- в локальном режиме на странице 500 показывается текст исключения, на «боевом» сервере нужно задавать `APP_DEBUG=0` и настроить логирование.
