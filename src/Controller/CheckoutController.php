@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Core\Request;
 use App\Core\Session;
 use App\Core\View;
 use App\Model\Product;
@@ -18,6 +19,7 @@ final class CheckoutController
 {
     public function __construct(
         private View $view,
+        private Request $request,
         private Session $session,
         private CartService $cart,
         private DeliveryRepository $deliveries,
@@ -49,10 +51,10 @@ final class CheckoutController
         }
 
         $input = [
-            'name' => trim((string) ($_POST['name'] ?? '')),
-            'email' => trim((string) ($_POST['email'] ?? '')),
-            'address' => trim((string) ($_POST['address'] ?? '')),
-            'delivery' => trim((string) ($_POST['delivery'] ?? '')),
+            'name' => trim((string) $this->request->input('name', '')),
+            'email' => trim((string) $this->request->input('email', '')),
+            'address' => trim((string) $this->request->input('address', '')),
+            'delivery' => trim((string) $this->request->input('delivery', '')),
         ];
 
         $errors = $this->validator->validate($input);

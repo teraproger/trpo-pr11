@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Core\Request;
 use App\Core\View;
 use App\Repository\CategoryRepository;
 use App\Repository\ProductRepository;
@@ -18,6 +19,7 @@ final class CatalogController
 
     public function __construct(
         private View $view,
+        private Request $request,
         private ProductRepository $products,
         private CategoryRepository $categories
     ) {
@@ -26,8 +28,8 @@ final class CatalogController
     public function index(): void
     {
         // Параметры из query string обрабатываем здесь, до представления.
-        $categoryId = $this->readCategory($_GET['category'] ?? '');
-        $sort = $this->readSort($_GET['sort'] ?? '');
+        $categoryId = $this->readCategory($this->request->query('category', ''));
+        $sort = $this->readSort($this->request->query('sort', ''));
 
         $items = $this->products->search($categoryId, $sort);
 

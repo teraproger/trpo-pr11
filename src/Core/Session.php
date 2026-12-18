@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Core;
 
 /**
- * Обёртка над массивом сессии. В index.php ей передаётся $_SESSION,
+ * Обёртка над массивом сессии. В bootstrap.php ей передаётся $_SESSION,
  * в проверках — обычный массив, поэтому остальной код не трогает глобальные переменные.
  */
 final class Session

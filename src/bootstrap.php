@@ -7,6 +7,7 @@ use App\Controller\CatalogController;
 use App\Controller\CheckoutController;
 use App\Controller\ErrorController;
 use App\Controller\HomeController;
+use App\Core\Request;
 use App\Core\Router;
 use App\Core\Session;
 use App\Core\View;
@@ -26,6 +27,7 @@ require __DIR__ . '/helpers.php';
 // Session запускается один раз здесь, а не в представлениях.
 session_start();
 $session = new Session($_SESSION);
+$request = Request::fromGlobals();
 
 $pages = new PageRepository($root . '/data/pages.json');
 $products = new ProductRepository($root . '/data/products.json');
@@ -46,12 +48,12 @@ $view->share('flash', fn () => $session->pullFlash());
 // Каждому контроллеру передаём только те зависимости, которые ему нужны.
 $factories = [
     'HomeController' => fn () => new HomeController($view, $pages),
-    'CatalogController' => fn () => new CatalogController($view, $products, $categories),
-    'CartController' => fn () => new CartController($view, $cart, $products, $session),
-    'CheckoutController' => fn () => new CheckoutController($view, $session, $cart, $deliveries, $validator, $orderService, $orders),
+    'CatalogController' => fn () => new CatalogController($view, $request, $products, $categories),
+    'CartController' => fn () => new CartController($view, $request, $cart, $products, $session),
+    'CheckoutController' => fn () => new CheckoutController($view, $request, $session, $cart, $deliveries, $validator, $orderService, $orders),
     'ErrorController' => fn () => new ErrorController($view),
 ];
 
 $router = Router::fromCsv($root . '/data/routes.csv', $factories);
 
-return $router;
+return [$router, $request];

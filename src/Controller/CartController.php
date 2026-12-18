@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Core\Request;
 use App\Core\Session;
 use App\Core\View;
 use App\Model\Product;
@@ -14,6 +15,7 @@ final class CartController
 {
     public function __construct(
         private View $view,
+        private Request $request,
         private CartService $cart,
         private ProductRepository $products,
         private Session $session
@@ -38,8 +40,8 @@ final class CartController
 
     public function add(): void
     {
-        $id = $this->positiveInt($_POST['product_id'] ?? null);
-        $quantity = $this->positiveInt($_POST['qty'] ?? '1');
+        $id = $this->positiveInt($this->request->input('product_id'));
+        $quantity = $this->positiveInt($this->request->input('qty', '1'));
         $product = $id === null ? null : $this->products->find($id);
 
         if ($product === null || $quantity === null || !$this->cart->add($id, $quantity)) {
@@ -53,8 +55,8 @@ final class CartController
 
     public function update(): void
     {
-        $id = $this->positiveInt($_POST['product_id'] ?? null);
-        $quantity = $this->positiveInt($_POST['qty'] ?? null);
+        $id = $this->positiveInt($this->request->input('product_id'));
+        $quantity = $this->positiveInt($this->request->input('qty'));
 
         if ($id === null || $quantity === null || !$this->cart->setQuantity($id, $quantity)) {
             $this->session->flash('error', 'Количество должно быть целым числом больше нуля.');
@@ -67,7 +69,7 @@ final class CartController
 
     public function remove(): void
     {
-        $id = $this->positiveInt($_POST['product_id'] ?? null);
+        $id = $this->positiveInt($this->request->input('product_id'));
 
         if ($id === null || !$this->cart->remove($id)) {
             $this->session->flash('error', 'Такой позиции в корзине нет.');
