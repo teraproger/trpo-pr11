@@ -6,3 +6,8 @@ Thumbs.db
 vendor/
 data/orders.json
 data/*.tmp
+.env
+.env.*
+*.local
+*.tmp
+*.bak
