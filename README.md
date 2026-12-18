@@ -19,13 +19,14 @@ php -S localhost:8000 -t public
 - `public/index.php` — единая точка входа: создаёт репозитории, View и Router
 - `src/autoload.php` — автозагрузка классов по namespace `App\...` (spl_autoload_register)
 - `src/Core/` — `Router` (маршруты из `data/routes.csv`, поддерживает `{id}`), `View` (render + общие данные), `Session` (обёртка над `$_SESSION`, flash)
-- `src/Controller/` — `HomeController`, `CatalogController`, `CartController`, `ErrorController`
-- `src/Model/` — `Product`, `Category`, `CartItem`
-- `src/Service/` — `CartService`
-- `src/Repository/` — `ProductRepository`, `CategoryRepository`, `PageRepository`, `JsonReader`
-- `views/` — `layout.php`, `home.php`, `about.php`, `catalog.php`, `product.php`, `product-not-found.php`, `cart.php`, `cart-empty.php`, `404.php`
+- `src/Controller/` — `HomeController`, `CatalogController`, `CartController`, `CheckoutController`, `ErrorController`
+- `src/Model/` — `Product`, `Category`, `CartItem`, `DeliveryMethod`, `Order`
+- `src/Service/` — `CartService`, `OrderService`
+- `src/Validator/` — `OrderValidator`
+- `src/Repository/` — `ProductRepository`, `CategoryRepository`, `PageRepository`, `DeliveryRepository`, `OrderRepository`, `JsonReader`
+- `views/` — `layout.php`, `home.php`, `about.php`, `catalog.php`, `product.php`, `product-not-found.php`, `cart.php`, `cart-empty.php`, `checkout.php`, `order-success.php`, `404.php`
 - `data/` — dataset: `routes.csv`, `pages.json`, `products.json`, `categories.json`
-- `tests/` — `catalog_cases.csv`, `check_catalog.php`, `check_cart.php`, `data/` с `cart_scenarios.json` и `cart_products.json`
+- `tests/` — `catalog_cases.csv`, `check_catalog.php`, `check_cart.php`, `check_orders.php`, `data/` с `cart_scenarios.json`, `cart_products.json`, `order_cases.json`
 
 ## Использование dataset
 
@@ -33,6 +34,9 @@ php -S localhost:8000 -t public
 - `products.json` — `ProductRepository` превращает строки в модели `Product`.
 - `categories.json` — `CategoryRepository` превращает строки в модели `Category`; связь по полю `category_id`.
 - `catalog_cases.csv` — сценарии для `tests/check_catalog.php`.
+- `delivery_methods.json` — `DeliveryRepository` строит из него варианты доставки в форме и считает цену доставки.
+- `orders_seed.json` — начальное содержимое хранилища заказов: `OrderRepository` берёт его, пока нет `data/orders.json`.
+- `order_cases.json` — сценарии для `tests/check_orders.php`.
 - `cart_scenarios.json` и `cart_products.json` (products.json из dataset работы 9) — сценарии и товары для `tests/check_cart.php`. Основной каталог остаётся на `data/products.json` из работы 8.
 
 ## Маршруты
@@ -49,6 +53,9 @@ php -S localhost:8000 -t public
 | `POST /cart/add`       | `CartController::add`      | redirect на `/cart`        | 302    |
 | `POST /cart/update`    | `CartController::update`   | redirect на `/cart`        | 302    |
 | `POST /cart/remove`    | `CartController::remove`   | redirect на `/cart`        | 302    |
+| `/checkout`            | `CheckoutController::form` | `checkout.php` (пустая корзина — redirect на `/cart`) | 200 / 302 |
+| `POST /checkout`       | `CheckoutController::submit` | ошибки — `checkout.php`, успех — redirect на `/order/{id}` | 422 / 302 |
+| `/order/{id}`          | `CheckoutController::success` | `order-success.php` (чужой или несуществующий заказ — `404.php`) | 200 / 404 |
 | `/missing`, любой другой | `ErrorController::notFound` | `404.php`               | 404    |
 
 Параметры каталога: `category` — id категории, `sort` — `name`, `price` или `price_desc`. Выбранный режим хранится в URL.
@@ -79,6 +86,51 @@ View    -> layout.php + catalog.php -> HTML в браузер
 - **Подход:** выбран `CartService` (сервис), а не модель: он работает с репозиторием и session, а `CartItem` — простая модель позиции.
 - **Счётчик в шапке и flash** передаются в layout через `View::share()` и вычисляются при отрисовке, поэтому обновляются после каждой операции. Flash удаляется при первом показе.
 - Количество проверяется как положительное целое (`ctype_digit` и значение больше 0), неизвестный товар отклоняется.
+
+## Оформление заказа
+
+**Данные заказа.** Контакт: имя и email. Доставка: способ из `delivery_methods.json` и адрес (нужен для платной доставки, для самовывоза нет). Состав: позиции корзины (id, название, цена и количество на момент заказа). Итог = товары + цена доставки.
+
+**Валидация** выполняется в `OrderValidator`, а не в контроллере. Для каждого поля возвращается своё сообщение: пустое имя, неверный email, неизвестный способ доставки, нет адреса при курьерской доставке. При ошибке форма показывается снова (статус 422) с ранее введёнными значениями, которые экранируются при выводе. Объект `Order` создаётся в `OrderService` только после успешной проверки.
+
+**Сохранение.** `OrderRepository` пишет заказы в `data/orders.json` (файл в `.gitignore`) через временный файл. Если существующий файл повреждён, он не перезаписывается, пользователь видит сообщение об ошибке, корзина остаётся нетронутой.
+
+**Подтверждение** показывает номер заказа, способ доставки и итоговую сумму. Email и адрес не выводятся, а страница доступна только для последнего заказа текущей сессии.
+
+**CSRF.** Токен пока не добавлен, потому что механизм ещё не разбирался на лекции. Он будет добавлен в форму `views/checkout.php` (место отмечено комментарием) и в проверку в `CheckoutController::submit`: токен кладётся в session при показе формы и сверяется при POST.
+
+### Диаграмма последовательности
+
+```
+Браузер            Router        CheckoutController     OrderValidator   OrderService    OrderRepository   View
+   | GET /checkout     |                 |                     |               |                |            |
+   |------------------>| form()          |                     |               |                |            |
+   |                   |---------------->| корзина пуста? -> redirect /cart    |                |            |
+   |                   |                 |-------------------------------------------------------------->| render checkout
+   |<------------------------------------------------------------------------------------------ HTML форма |
+   | POST /checkout    |                 |                     |               |                |            |
+   |------------------>| submit()        |                     |               |                |            |
+   |                   |---------------->| validate(input)---->|               |                |            |
+   |                   |                 |<---- ошибки --------|               |                |            |
+   |                   |                 | есть ошибки: render checkout (422) + старые значения + ошибки   |
+   |                   |                 | нет ошибок: place(input)----------->| new Order      |            |
+   |                   |                 |                     |               | save(order)--->| orders.json|
+   |                   |                 |                     |               | cart->clear()  |            |
+   |                   |                 |<----------- Order --------------------|               |            |
+   |                   |                 | session: last_order_id              |                |            |
+   |<-- 302 Location: /order/{id} -------|                     |               |                |            |
+   | GET /order/{id}   |                 |                     |               |                |            |
+   |------------------>| success(id)---->| find(id) -> render order-success -------------------------------->|
+   |<------------------------------------------------------------------------------------------ HTML ----- |
+```
+
+## Проверка сценариев заказа
+
+```
+php tests/check_orders.php
+```
+
+Выполняет сценарии из `tests/data/order_cases.json` (пустая форма, неверный email, корректный заказ), а также проверяет неизвестный способ доставки, курьера без адреса, запись заказа и защиту от повреждённого файла.
 
 ## Проверка сценариев корзины
 
