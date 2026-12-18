@@ -24,6 +24,9 @@ $root = dirname(__DIR__);
 require __DIR__ . '/autoload.php';
 require __DIR__ . '/helpers.php';
 
+// Локальный режим: подробности ошибок показываются, пока не задано APP_DEBUG=0.
+$debug = getenv('APP_DEBUG') !== '0';
+
 // Session запускается один раз здесь, а не в представлениях.
 session_start();
 $session = new Session($_SESSION);
@@ -51,7 +54,7 @@ $factories = [
     'CatalogController' => fn () => new CatalogController($view, $request, $products, $categories),
     'CartController' => fn () => new CartController($view, $request, $cart, $products, $session),
     'CheckoutController' => fn () => new CheckoutController($view, $request, $session, $cart, $deliveries, $validator, $orderService, $orders),
-    'ErrorController' => fn () => new ErrorController($view),
+    'ErrorController' => fn () => new ErrorController($view, $debug),
 ];
 
 $router = Router::fromCsv($root . '/data/routes.csv', $factories);

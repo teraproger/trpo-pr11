@@ -53,7 +53,17 @@ final class Router
         $this->routes[] = [strtoupper($method), $regex, $controller, $action];
     }
 
+    /** Выполняет запрос; любое неожиданное исключение превращается в страницу 500. */
     public function dispatch(string $method, string $path): void
+    {
+        try {
+            $this->handle($method, $path);
+        } catch (\Throwable $e) {
+            ($this->factories['ErrorController'])()->serverError($e);
+        }
+    }
+
+    private function handle(string $method, string $path): void
     {
         foreach ($this->routes as [$routeMethod, $regex, $controller, $action]) {
             if ($routeMethod !== strtoupper($method) || !preg_match($regex, $path, $matches)) {
